@@ -18,7 +18,7 @@ let name = "", isScreen = false, joined = false, code = "", net = null;
 const S = { deck: { id: "0", t: 0, open: {} }, al: { t: 0, on: false, seed: "", start: 0, min: 2, max: 5 },
   seats: {}, // name -> time they sat down: this is the turn order
   turn: { t: 0, n: "" },
-  fx: {} }; // everything that is on right now, newest wins: link, yn, q, w, law:NAME, h:CARD (a kept card)
+  fx: {} }; // everything that is on right now, newest wins: link, yn, q, nh:NAME (no hands), h:CARD (a secret kept card). Each screen shows only what concerns its owner
 const peers = new Map(); // id -> {name, screen, at}
 
 /* room clock: phones measure their distance from one shared clock, so alarms start together */
@@ -62,7 +62,7 @@ function onMsg(m) {
     if (!ref || m.ref < ref || (m.ref === ref && rtt < best)) { offset = Math.round(m.s + rtt / 2 - Date.now()); best = rtt; ref = m.ref; cursor = null; }
     merge(m.st); return sit();
   }
-  if (m.k === "note") return showNote(m.text, m.to);
+  if (m.k === "note") return m.only && m.to !== name ? undefined : showNote(m.text, m.to);
   if (m.k === "here") { round(m.key).here[m.id] = m.name; return drawRound(); }
   if (m.k === "press") { const r = round(m.key); r.here[m.id] = m.name; r.press[m.id] = m.ms; return drawRound(); }
 }
@@ -121,8 +121,10 @@ ringEl.addEventListener("click", (e) => {
   const t = now(), r = RULES[order[i] % 13].r;
   S.deck.open[i] = { n: name, t };
   if (r === "J" || r === "K") S.fx["h:" + i] = { t, n: name, r };
-  if (r === "4") S.fx.yn = { t, n: name }; if (r === "Q") S.fx.q = { t, n: name }; if (r === "10") S.fx.w = { t, n: name };
-  if (r === "2" || r === "A") owe = r;
+  if (r === "4") S.fx.yn = { t, n: name }; if (r === "Q") S.fx.q = { t, n: name }; 
+  if (S.fx["nh:" + name]) S.fx["nh:" + name] = { t, end: 1 }; // my turn came back: hands are free
+  if (r === "10") S.fx["nh:" + name] = { t, n: name };
+  if (r === "2") { owe = r; S.fx.link = { t, end: 1 }; } // a new pair frees the old one right away
   S.turn = { t, n: nextName(name) };
   if (!S.al.t || S.al.fresh) setAlarm(true); // the first card of the night starts the random alarms
   pushState(); reveal(i); draw();
@@ -133,20 +135,22 @@ function reveal(i) {
   const c = order[i], rule = RULES[c % 13], s = (c / 13) | 0, by = S.deck.open[i].n, red = SUITS[s][0] === "r" ? " red" : "";
   const src = cardEls[i], from = src.getBoundingClientRect(), a = parseFloat(src.style.getPropertyValue("--a"));
   shown = i;
-  $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face" style="background-image:url(img/${rule.r}.webp)"><span class="pip${red}">${rule.r}${suitSvg(s)}</span><h2 class="name${(rule.name.length > 10 || rule.r === "5") ? " long" : ""}">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="bk"></div></div><p>${by === name ? "שלפת" : "הקלף של " + esc(by) + ":"} ${rule.he}</p><small>${by === name && (rule.r === "J" || rule.r === "K") ? "נשמר אצלך, במסך הראשי" : by === name && owe === rule.r ? "נוגעים כדי לבחור על מי" : "נוגעים כדי לסגור"}</small>`;
-  clearTimeout(closer); if (by !== name) closer = setTimeout(closeCard, 20000);
-  $("show").style.setProperty("--bg", LOOK[rule.r][0]); $("show").style.setProperty("--fg", LOOK[rule.r][1]); $("show").dataset.r = rule.r;
+  const secret = by !== name && (rule.r === "J" || rule.r === "K");
+  if (secret) $("show").innerHTML = `<div class="card"><div class="bk" style="transform:none"></div></div><p>הקלף של ${esc(by)} סודי</p><small>נוגעים כדי לסגור</small>`;
+  else $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face" style="background-image:url(img/${rule.r}.webp)"><span class="pip${red}">${rule.r}${suitSvg(s)}</span><h2 class="name${(rule.name.length > 10 || rule.r === "5") ? " long" : ""}">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="bk"></div></div><p>${by === name ? "שלפת" : "הקלף של " + esc(by) + ":"} ${rule.he}</p><small>${by === name && (rule.r === "J" || rule.r === "K") ? "סודי. רק אצלך על המסך" : by === name && owe === rule.r ? "נוגעים כדי לבחור על מי" : "נוגעים כדי לסגור"}</small>`;
+  clearTimeout(closer); if (by !== name) closer = setTimeout(closeCard, secret ? 4500 : 20000);
+  const look = secret ? ["#8f0010", "#fff"] : LOOK[rule.r]; $("show").style.setProperty("--bg", look[0]); $("show").style.setProperty("--fg", look[1]); $("show").dataset.r = secret ? "" : rule.r;
   $("show").hidden = false;
   const card = $("show").firstElementChild, to = card.getBoundingClientRect();
   if (calm) return;
   const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2, k = src.offsetWidth / to.width;
   card.animate([
-    { transform: `translate(${dx}px,${dy}px) rotate(${a}deg) scale(${k}) rotateY(180deg)`, easing: "cubic-bezier(.3,0,.2,1)" },
-    { transform: `translate(0,-10px) rotate(0deg) scale(.8) rotateY(180deg)`, offset: 0.45, easing: "cubic-bezier(.16,1,.3,1)" },
+    { transform: `translate(${dx}px,${dy}px) rotate(${a}deg) scale(${k}) rotateY(${secret ? 0 : 180}deg)`, easing: "cubic-bezier(.3,0,.2,1)" },
+    { transform: `translate(0,-10px) rotate(0deg) scale(.8) rotateY(${secret ? 0 : 180}deg)`, offset: 0.45, easing: "cubic-bezier(.16,1,.3,1)" },
     { transform: "translate(0,0) rotate(0deg) scale(1) rotateY(0deg)" }], { duration: 950 });
 }
 function closeCard() { shown = null; $("show").hidden = true; }
-$("show").onclick = () => { closeCard(); if (owe) pickFor(owe); };
+$("show").onclick = () => { closeCard(); if (owe) pickPair(); };
 
 /* ---------- alarms ---------- */
 let cursor = null, live = null; const rounds = {};
@@ -198,9 +202,9 @@ function spin() {
     if (live !== r) return;
     const names = Object.values(r.here), list = names.length ? names : [name];
     if (wait < 420) { b.textContent = list[k++ % list.length]; click(k); wait *= 1.13; return setTimeout(step, wait); }
-    const h = (n) => rng(r.key + n)(), who = [...new Set(list)].sort((x, y) => h(x) - h(y))[0], mate = mateOf(who);
+    const h = (n) => rng(r.key + n)(), who = [...new Set(list)].sort((x, y) => h(x) - h(y))[0], mate = pairOf(who) ? mateOf(who) : "";
     r.done = true; r.end = performance.now() - r.t0; b.textContent = who; play("fart");
-    box.innerHTML = `<b>${esc(who)}</b><span>${who === name && !isScreen ? "יצאת בהגרלה. צ'ייסר!" : "יצא בהגרלה. צ'ייסר!"}</span>` + (mate ? `<span>וגם ${esc(mate)}, כי הם צמודים</span>` : "") + (who === name && !isScreen && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<button class="big" id="cont">להמשיך</button>`;
+    box.innerHTML = `<b>${esc(who)}</b><span>${who === name && !isScreen ? "יצאת בהגרלה. צ'ייסר!" : "יצא בהגרלה. צ'ייסר!"}</span>` + (mate ? `<span>${mate === name ? "גם אצלך: צמודים" : `וגם ${esc(mate)}: צמודים`}</span>` : "") + (who === name && !isScreen && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<button class="big" id="cont">להמשיך</button>`;
     $("cont").onclick = closeRound; if ($("kingNow")) $("kingNow").onclick = () => { closeRound(); useKing("drink"); };
   };
   step();
@@ -227,8 +231,8 @@ function drawRound() {
   const head = !lose.length ? "<b>לבד?</b><span>צריך לפחות שניים בשביל שמישהו ישתה.</span>"
     : mine && lose.length === 1 ? "<b>לשתות!</b><span>הכי לאט מכולם.</span>"
     : `<b>${lose.map((r) => esc(r.n)).join(", ")}</b><span>${lose.length > 1 ? "שותים" : "לשתות!"}</span>`;
-  const mates = lose.map((r) => mateOf(r.n)).filter((n) => n && !lose.some((r) => r.n === n));
-  box.innerHTML = head + (mates.length ? `<span>וגם ${mates.map(esc).join(", ")}, כי הם צמודים</span>` : "") + (mine && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<ol>${rows.map((r) => `<li><span>${esc(r.n)}</span><span>${r.ms === undefined ? "לא כיבה" : sec(r.ms)}</span></li>`).join("")}</ol>${zz.length ? `<small>לא היו על המסך: ${zz.join(", ")}</small>` : ""}<button class="big" id="cont">להמשיך</button>`;
+  const mates = lose.filter((r) => pairOf(r.n)).map((r) => mateOf(r.n)).filter((n) => !lose.some((r) => r.n === n)); // only the pair itself sees this
+  box.innerHTML = head + (mates.length ? `<span>${mates[0] === name ? "גם אצלך: צמודים" : `וגם ${esc(mates[0])}: צמודים`}</span>` : "") + (mine && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<ol>${rows.map((r) => `<li><span>${esc(r.n)}</span><span>${r.ms === undefined ? "לא כיבה" : sec(r.ms)}</span></li>`).join("")}</ol>${zz.length ? `<small>לא היו על המסך: ${zz.join(", ")}</small>` : ""}<button class="big" id="cont">להמשיך</button>`;
   $("cont").onclick = closeRound; if ($("kingNow")) $("kingNow").onclick = () => { closeRound(); useKing("drink"); };
 }
 function closeRound() { live = null; $("ringing").hidden = true; draw(); }
@@ -297,6 +301,7 @@ const turnName = () => S.turn.n || seats()[0] || "";
 function nextName(n) { const s = seats(), i = s.indexOf(n); for (let k = 1; k <= s.length; k++) { const x = s[(i + k) % s.length]; if (here(x)) return x; } return n; }
 const kingOf = (n) => Object.keys(S.fx).find((k) => k.startsWith("h:") && S.fx[k].n === n && S.fx[k].r === "K" && !S.fx[k].used);
 const mateOf = (n) => { const l = S.fx.link; return !l || l.end ? "" : l.a === n ? l.b : l.b === n ? l.a : ""; };
+const pairOf = (n) => mateOf(n) && (n === name || mateOf(n) === name);
 function setFx(k, v) { S.fx[k] = { t: now(), ...v }; }
 function myTurn() { if (navigator.vibrate) navigator.vibrate([80, 60, 80]); }
 let noteT = 0;
@@ -309,34 +314,28 @@ const tell = (text, to) => { showNote(text, to); net.send({ k: "note", id: me, t
 function gotFx(k, v) { // someone put something on me and I hold a king: offer it, nobody has to remember
   if (!joined || now() - v.t > 8000 || v.end || v.by === name || !kingOf(name)) return;
   if (k === "link" && v.b === name) setTimeout(() => useKing("link"), 1500);
-  if (k === "law:" + name) setTimeout(() => useKing("law"), 1500);
 }
 let onPick = null;
-function openPick(title, text, law, cb) {
+function openPick(title, text, cb) {
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  $("pTitle").textContent = title; $("pText").textContent = text; $("pLaw").hidden = $("pOk").hidden = true; $("lawText").value = "";
+  $("pTitle").textContent = title; $("pText").textContent = text;
   $("pNames").innerHTML = seats().filter((n) => n !== name).map((n) => `<button data-n="${esc(n)}">${esc(n)}</button>`).join("") || "<p>עוד אין פה אף אחד.</p>";
-  onPick = (n) => { if (!law) { $("dPick").close(); return cb(n); } document.querySelectorAll("#pNames button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.n === n)); $("pLaw").hidden = $("pOk").hidden = false; $("pOk").onclick = () => { $("dPick").close(); cb(n, $("lawText").value.trim()); }; };
+  onPick = (n) => { $("dPick").close(); cb(n); };
   $("dPick").showModal();
 }
 $("pNames").onclick = (e) => { const b = e.target.closest("button"); if (b) onPick(b.dataset.n); };
-const LAWS = ["אסור להגיד שמות", "אסור להגיד אני", "לדבר רק בלחש", "אסור לצחוק", "רק ביד שמאל", "לדבר על עצמך בגוף שלישי"];
-$("pLaws").innerHTML = LAWS.map((l) => `<button>${l}</button>`).join("");
-$("pLaws").onclick = (e) => { if (e.target.closest("button")) $("lawText").value = e.target.textContent; };
-function pickFor(r) {
-  if (r === "2") openPick("למי נצמדים?", "כשאחד שותה, גם השני שותה.", false, (n) => { owe = ""; setFx("link", { a: name, b: n, by: name }); pushState(); draw(); tell(`${name} + ${n} צמודים`, n); });
-  else openPick("למי תופרים תיק?", "בוחרים שחקן, ואז חוק.", true, (n, l) => { owe = ""; setFx("law:" + n, { n, l, by: name }); pushState(); draw(); tell(l ? `התיק של ${n}: ${l}` : `ל${n} נתפר תיק`, n); });
+function pickPair() {
+  openPick("למי נצמדים?", "כשאחד שותה, גם השני שותה.", (n) => { owe = ""; setFx("link", { a: name, b: n, by: name }); pushState(); draw(); net.send({ k: "note", id: me, text: `נצמדת אל ${name}`, to: n, only: 1 }); });
 }
 function useKing(why) {
   const k = kingOf(name); if (!k) return;
-  openPick("בדוק לא בא לי", why === "link" ? "רוצים להצמיד אותך. למי מעבירים?" : why === "law" ? "תפרו לך תיק. למי מעבירים?" : "למי מעבירים?", false, (n) => {
+  openPick("בדוק לא בא לי", why === "link" ? "רוצים להצמיד אותך. למי מעבירים?" : "למי מעבירים?", (n) => {
     setFx(k, { ...S.fx[k], t: now(), used: 1 });
     if (why === "link") setFx("link", { ...S.fx.link, t: now(), b: n, by: name });
-    if (why === "law") { const w = S.fx["law:" + name]; setFx("law:" + n, { n, l: w.l, by: name }); setFx("law:" + name, { end: 1 }); }
-    pushState(); draw(); tell(`${name}: בדוק לא בא לי. עובר אל ${n}`, n);
+    pushState(); draw(); tell(`${name}: בדוק לא בא לי. עובר אל ${n}`, n); // everyone sees a king being used
   });
 }
-$("pending").onclick = () => owe && pickFor(owe);
+$("pending").onclick = () => owe && pickPair();
 $("skip").onclick = () => { S.turn = { t: now(), n: nextName(turnName()) }; pushState(); draw(); };
 $("fx").onclick = (e) => { const b = e.target.closest("button"); if (b) { setFx(b.dataset.k, { ...S.fx[b.dataset.k], t: now(), end: 1 }); pushState(); draw(); } };
 $("hand").onclick = (e) => {
@@ -352,14 +351,13 @@ function drawGame(off, left) {
   document.body.classList.toggle("mine", mine && !!ref);
   const gone = joined && ref && t && !here(t); $("skip").hidden = !gone; $("skip").textContent = `${t} לא על המסך. לדלג`;
   $("again").hidden = !joined || !!left; $("bShuffle").hidden = !left;
-  $("pending").hidden = !owe; $("pending").textContent = owe === "2" ? "לבחור למי נצמדים" : "לבחור למי תופרים";
+  $("pending").hidden = !owe; $("pending").textContent = "לבחור למי נצמדים";
   const F = S.fx, on = (k) => F[k] && !F[k].end, li = [];
-  if (on("link")) li.push(["link", `${F.link.a} + ${F.link.b}`, "צמודים"]);
+  if (on("link") && mateOf(name)) li.push(["", "צמודים:", `עם ${mateOf(name)}`]);
   if (on("yn")) li.push(["yn", "כן לא שחור לבן", "אסור"]);
-  if (on("q")) li.push(["q", F.q.n, "לא עונים"]);
-  if (on("w")) li.push(["w", F.w.n, "מלצר"]);
-  for (const k in F) if (k.startsWith("law:") && on(k)) li.push([k, F[k].n, F[k].l || "יש עליו תיק"]);
-  $("fx").innerHTML = li.map(([k, a, b]) => `<li><span><b>${esc(a)}</b> ${esc(b)}</span><button data-k="${esc(k)}" aria-label="נגמר: ${esc(a)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></li>`).join("");
+  if (on("q")) li.push(F.q.n === name ? ["q", "שני וי כחולים:", "לא עונים לך"] : ["q", F.q.n + ":", "לא עונים לשאלות"]);
+  if (on("nh:" + name) && !mine) li.push(["", "בלי ידיים", "עד התור הבא שלך"]);
+  $("fx").innerHTML = li.map(([k, a, b]) => `<li><span><b>${esc(a)}</b> ${esc(b)}</span>${k ? `<button data-k="${k}" aria-label="נגמר: ${esc(a)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>` : ""}</li>`).join("");
   const mineK = Object.keys(F).filter((k) => k.startsWith("h:") && F[k].n === name && !F[k].used), key = mineK.join();
   if (key !== handKey || !$("hand").querySelector("[data-sure]") || arguments[2]) $("hand").innerHTML = mineK.map((k) => `<button data-k="${k}"><i>${F[k].r}</i><span>${F[k].r === "K" ? "יש לך מלך" : "יש לך נסיך"}</span></button>`).join("");
   handKey = key;

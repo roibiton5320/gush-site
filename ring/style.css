@@ -40,7 +40,7 @@ body.mine #turn{color:var(--yellow);font-size:clamp(52px,calc(var(--mw)*.29),120
 nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 16px}
 nav button,#mid .quiet{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px;text-decoration-color:#7f8cf0}
 #fx{list-style:none;margin:0;padding:0;width:min(100%,320px);display:grid;gap:4px;font-size:16px}
-#fx li{display:flex;align-items:center;justify-content:space-between;background:#0a1258;border-radius:9px;padding-inline-start:12px;text-align:start;line-height:1.2}
+#fx li{min-height:40px;display:flex;align-items:center;justify-content:space-between;background:#0a1258;border-radius:9px;padding-inline-start:12px;text-align:start;line-height:1.2}
 #fx b{font-weight:800;color:var(--yellow)}
 #fx button{width:44px;height:40px;flex:none}#fx svg{width:16px;fill:none;stroke:#fff;stroke-width:2.500;stroke-linecap:round}
 #hand{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
@@ -65,7 +65,7 @@ nav button,#mid .quiet{min-height:44px;font-weight:700;text-decoration:underline
 [data-r="9"] .pip{background:var(--ink);color:#fff}[data-r="9"] .pip .k{fill:#fff}[data-r="9"] .pip.red .r{fill:#ff4a55}
 .face .txt{font-size:max(16px,6cqw);line-height:1.22;font-weight:700;text-wrap:pretty}
 .face .pay{margin-top:4cqw;background:var(--yellow);color:var(--ink);font-size:max(16px,6.200cqw);line-height:1.15;font-weight:800;padding:1.800cqw 3.500cqw;transform:rotate(-1.500deg);text-wrap:balance}
-[data-r="7"] .pay,[data-r="5"] .pay,[data-r="Q"] .pay,[data-r="3"] .pay{background:var(--ink);color:#fff}
+[data-r="7"] .pay,[data-r="5"] .pay,[data-r="Q"] .pay,[data-r="3"] .pay,[data-r="10"] .pay{background:var(--ink);color:#fff}
 
 #join{position:fixed;inset:0;z-index:20;background:#008a96 url(img/J.webp) center 12%/max(100%,520px) auto no-repeat;display:grid;align-items:end;justify-items:center;overflow:auto;padding-top:34dvh}
 #join>div{width:min(100%,460px);background:#fff;color:var(--ink);border-radius:22px 22px 0 0;padding:24px 24px calc(20px + env(safe-area-inset-bottom));display:grid;gap:8px;color-scheme:light}
@@ -113,12 +113,9 @@ dialog h2{font-size:42px}
 #pace button{flex:1;min-height:46px;border-radius:10px;font-weight:700;direction:ltr;color:#44444e}
 #pace [aria-checked=true]{background:var(--ink);color:#fff}
 #qr{width:min(100%,240px);justify-self:center}#qr svg{display:block;width:100%;height:auto}
-#pNames,#pLaws{display:flex;flex-wrap:wrap;gap:8px}
+#pNames{display:flex;flex-wrap:wrap;gap:8px}
 #pNames button{background:var(--ink);color:#fff;border-radius:12px;min-height:54px;padding:0 18px;font:900 20px/1 var(--big);letter-spacing:-.02em}
 #pNames [aria-pressed=true]{background:var(--red)}
-#pLaws button{background:#e8e8ee;border-radius:10px;min-height:44px;padding:0 13px;font-size:16px}
-#pLaw{display:grid;gap:8px}#pLaw label{font-weight:800}
-#lawText{width:100%;height:52px;border-radius:12px;border:2px solid var(--ink);background:#fff;padding:0 14px;font-size:18px;user-select:text;-webkit-user-select:text}
 #note{position:fixed;inset:auto 16px calc(24px + env(safe-area-inset-bottom));z-index:28;background:var(--yellow);color:var(--ink);border-radius:16px;padding:18px;text-align:center;font-size:24px;box-shadow:0 14px 34px #02063399;max-width:520px;margin-inline:auto}
 #note.me{inset:0;border-radius:0;max-width:none;display:grid;place-content:center;font-size:clamp(40px,12vw,84px);padding:30px}
 @media(min-aspect-ratio:1/1){#join{background:#008a96 url(img/J_wide.webp) center/cover;align-items:center;justify-items:end;padding:20px 8vw}#join>div{border-radius:22px;padding-bottom:22px}#ringing.end{background:#e3000f url(img/drink_wide.webp) center/cover;padding-top:5dvh}#wait b{font-size:clamp(64px,18dvh,170px)}}
