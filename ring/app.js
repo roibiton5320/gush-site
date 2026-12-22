@@ -130,11 +130,11 @@ ringEl.addEventListener("click", (e) => {
 let shown = null, closer = 0, owe = "";
 function reveal(i) {
   const c = order[i], rule = RULES[c % 13], s = (c / 13) | 0, by = S.deck.open[i].n, red = SUITS[s][0] === "r" ? " red" : "";
-  const pip = (l) => `<span class="pip${red}${l}">${rule.r}${suitSvg(s)}</span>`;
   const src = cardEls[i], from = src.getBoundingClientRect(), a = parseFloat(src.style.getPropertyValue("--a"));
   shown = i;
-  $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face">${pip("")}${pip(" l")}${artSvg(rule.r)}<h2 class="name">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="c bk"></div></div><p>${by === name ? "שלפת" : "הקלף של " + esc(by) + ":"} ${rule.he}</p><small>${by === name && (rule.r === "J" || rule.r === "K") ? "נשמר אצלך, במסך הראשי" : by === name && owe ? "נוגעים כדי לבחור על מי" : "נוגעים כדי לסגור"}</small>`;
+  $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face" style="background-image:url(img/${rule.r}.webp)"><span class="pip${red}">${rule.r}${suitSvg(s)}</span><h2 class="name${(rule.name.length > 10 || rule.r === "5") ? " long" : ""}">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="bk"></div></div><p>${by === name ? "שלפת" : "הקלף של " + esc(by) + ":"} ${rule.he}</p><small>${by === name && (rule.r === "J" || rule.r === "K") ? "נשמר אצלך, במסך הראשי" : by === name && owe === rule.r ? "נוגעים כדי לבחור על מי" : "נוגעים כדי לסגור"}</small>`;
   clearTimeout(closer); if (by !== name) closer = setTimeout(closeCard, 20000);
+  $("show").style.setProperty("--bg", LOOK[rule.r][0]); $("show").style.setProperty("--fg", LOOK[rule.r][1]); $("show").dataset.r = rule.r;
   $("show").hidden = false;
   const card = $("show").firstElementChild, to = card.getBoundingClientRect();
   if (calm) return;
@@ -366,12 +366,12 @@ $("bRules").onclick = () => $("dRules").showModal();
 $("bShuffle").onclick = () => $("dShuffle").showModal();
 $("doShuffle").onclick = () => { S.deck = { id: uid(), t: now(), open: {} }; S.fx = {}; owe = ""; deal(); pushState(); draw(); $("dShuffle").close(); };
 document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d || e.target.closest(".x")) d.close(); }));
-$("rules").innerHTML = RULES.map((r) => `<li><i>${r.r}</i><div><h3>${r.name}</h3><p>${r.text} <strong>${r.pay}</strong></p></div></li>`).join("");
+$("rules").innerHTML = RULES.map((r) => `<li><i style="background-image:url(img/${r.r}.webp);color:${LOOK[r.r][1]}">${r.r}</i><div><h3>${r.name}</h3><p>${r.text} <strong>${r.pay}</strong></p></div></li>`).join("");
 
 const base = location.origin + location.pathname.replace(/index\.html$/, "");
 $("bInvite").onclick = () => {
   const url = base + "#" + code, q = qrcode(0, "M"); q.addData(url); q.make();
-  $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }).replace(/fill="white"/g, 'fill="#fff3dc"').replace(/fill="black"/g, 'fill="#0a2b31"');
+  $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }).replace(/fill="white"/g, 'fill="#fff"').replace(/fill="black"/g, 'fill="#0b0b0f"');
   $("dCode").textContent = code; $("dUrl").textContent = base.replace(/^https?:\/\//, "").replace(/\/$/, ""); $("share").textContent = "לשלוח קישור"; $("dInvite").showModal();
 };
 $("share").onclick = async () => {
@@ -391,7 +391,7 @@ $("join").onsubmit = (e) => {
   if (!isScreen) store("ringName", name); else me += "s";
   code = $("code").value || String((Math.random() * 9000 + 1000) | 0);
   joined = true; history.replaceState(null, "", "#" + code);
-  unlock(); loadClips(); keepAwake(); deal(); $("join").hidden = true;
+  unlock(); loadClips(); keepAwake(); for (const k of [...Object.keys(LOOK), "back-big", "button", "drink"]) new Image().src = `img/${k}.webp`; deal(); $("join").hidden = true;
   draw(); connect();
 };
 layout(); deal(); draw();
