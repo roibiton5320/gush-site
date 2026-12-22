@@ -32,9 +32,10 @@ function merge(x) {
   if (d) {
     if (d.id === S.deck.id) {
       for (const i in d.open) if (!S.deck.open[i]) { S.deck.open[i] = d.open[i]; if (joined && now() - d.open[i].t < 6000) reveal(+i); }
-    } else if (d.t > S.deck.t) { S.deck = d; S.fx = {}; deal(); closeCard(); }
+    } else if (d.t > S.deck.t) { S.deck = d; S.fx = {}; S.seats = { ...x.seats }; owe = ""; deal(); closeCard(); if ($("dPick").open) $("dPick").close(); if (ref) setTimeout(sit); }
   }
   if (a && a.t > S.al.t) { S.al = a; cursor = null; }
+  if (d && d.id !== S.deck.id) return draw(); // someone is still on the previous game: ignore their seats and cards
   for (const n in x.seats || {}) if (!S.seats[n] || x.seats[n] < S.seats[n]) S.seats[n] = x.seats[n];
   if (x.turn && x.turn.t > S.turn.t) { const was = S.turn.n; S.turn = x.turn; if (S.turn.n === name && was !== name) myTurn(); }
   for (const k in x.fx || {}) if (!S.fx[k] || x.fx[k].t > S.fx[k].t) { S.fx[k] = x.fx[k]; gotFx(k, S.fx[k]); }
@@ -123,7 +124,7 @@ ringEl.addEventListener("click", (e) => {
   if (r === "4") S.fx.yn = { t, n: name }; if (r === "Q") S.fx.q = { t, n: name }; if (r === "10") S.fx.w = { t, n: name };
   if (r === "2" || r === "A") owe = r;
   S.turn = { t, n: nextName(name) };
-  if (!S.al.t) setAlarm(true); // the first card of the night starts the random alarms
+  if (!S.al.t || S.al.fresh) setAlarm(true); // the first card of the night starts the random alarms
   pushState(); reveal(i); draw();
 });
 
@@ -279,7 +280,7 @@ function draw() {
   $("players").innerHTML = list.map((p) => `<li class="${awake(p) ? "" : "zz"}">${esc(p.name)}</li>`).join("");
   $("table").classList.toggle("on", on);
   const off = joined && !(document.body.dataset.link > 0);
-  $("alarmText").textContent = on ? "הצפצוף פעיל. כל כמה דקות?" : S.al.t ? "הצפצוף כבוי." : "הצפצוף מתחיל לבד עם הקלף הראשון. כל כמה דקות?";
+  $("alarmText").textContent = on ? "הצפצוף פעיל. כל כמה דקות?" : S.al.t && !S.al.fresh ? "הצפצוף כבוי." : "הצפצוף מתחיל לבד עם הקלף הראשון. כל כמה דקות?";
   $("toggle").textContent = on ? "לעצור את הצפצוף" : "להפעיל את הצפצוף"; $("toggle").disabled = !ref;
   drawGame(off, left);
   document.querySelectorAll("#pace button").forEach((b) => b.setAttribute("aria-checked", b.dataset.p === pace));
@@ -347,9 +348,10 @@ $("hand").onclick = (e) => {
 let handKey = "";
 function drawGame(off, left) {
   const t = turnName(), mine = t === name && !isScreen && joined;
-  $("turn").textContent = !joined ? "" : off || !ref ? "מתחבר..." : !left ? "נגמר. לכו לישון." : mine ? "תורך!" : t ? `התור של ${t}` : "";
+  $("turn").textContent = !joined ? "" : off || !ref ? "מתחבר..." : !left ? "נגמר!" : mine ? "תורך!" : t ? `התור של ${t}` : "";
   document.body.classList.toggle("mine", mine && !!ref);
   const gone = joined && ref && t && !here(t); $("skip").hidden = !gone; $("skip").textContent = `${t} לא על המסך. לדלג`;
+  $("again").hidden = !joined || !!left; $("bShuffle").hidden = !left;
   $("pending").hidden = !owe; $("pending").textContent = owe === "2" ? "לבחור למי נצמדים" : "לבחור למי תופרים";
   const F = S.fx, on = (k) => F[k] && !F[k].end, li = [];
   if (on("link")) li.push(["link", `${F.link.a} + ${F.link.b}`, "צמודים"]);
@@ -363,8 +365,14 @@ function drawGame(off, left) {
   handKey = key;
 }
 $("bRules").onclick = () => $("dRules").showModal();
-$("bShuffle").onclick = () => $("dShuffle").showModal();
-$("doShuffle").onclick = () => { S.deck = { id: uid(), t: now(), open: {} }; S.fx = {}; owe = ""; deal(); pushState(); draw(); $("dShuffle").close(); };
+$("bShuffle").onclick = $("again").onclick = () => $("dShuffle").showModal();
+$("doShuffle").onclick = () => { 
+  const t = now(), first = nextName(turnName());
+  S.deck = { id: uid(), t, open: {} }; S.fx = {}; owe = ""; closeCard();
+  for (const n in S.seats) if (!here(n)) delete S.seats[n]; // whoever left does not get a turn; coming back sits them down again
+  S.turn = { t, n: S.seats[first] ? first : "" };
+  S.al = { t, on: false, fresh: true, seed: "", start: 0, min: 2, max: 5 }; cursor = null; // alarms start again with the first card
+  deal(); pushState(); draw(); $("dShuffle").close(); tell("משחק חדש!", ""); };
 document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d || e.target.closest(".x")) d.close(); }));
 $("rules").innerHTML = RULES.map((r) => `<li><i style="background-image:url(img/${r.r}.webp);color:${LOOK[r.r][1]}">${r.r}</i><div><h3>${r.name}</h3><p>${r.text} <strong>${r.pay}</strong></p></div></li>`).join("");
 
