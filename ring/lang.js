@@ -35,7 +35,7 @@ const TEXT = {
     drink: "喝！", slowest: "你是最慢的。", drinkMany: "都要喝", never: "没关掉", away: "不在线：{0}",
     left1: "还剩 1 张牌", left: "还剩 {0} 张牌", empty: "牌抽完了",
     alOn: "响铃和随机抽人都已开启。各自每隔几分钟来一次？", alOff: "响铃和随机抽人都已关闭。", alWait: "翻开第一张牌后，响铃和随机抽人会自动开始。各自每隔几分钟来一次？", alStop: "关闭响铃和随机抽人", alStart: "开启响铃和随机抽人",
-    nobody: "这里还没有别人。", pairQ: "你要和谁绑定？", pairText: "一个人喝，另一个也得喝。", pairNote: "{0} 和你绑定了", kingLink: "有人要和你绑定。转给谁？", kingDrink: "转给谁？", kingNote: "{0}：我才不要！转给 {1}",
+    nobody: "这里还没有别人。", pairQ: "你要和谁绑定？", pairText: "一个人喝，另一个也得喝。", pairNote: "{0} 和你绑定了", kingLink: "有人要和你绑定。转给谁？", kingDrink: "转给谁？", kingNote: "{0}：我才不要！\u200b转给 {1}",
     thumbNow: "就是现在，悄悄把大拇指放到头上。", sure: "再点一次就使用", connecting: "连接中…", over: "结束了！", yourTurn: "轮到你了！", turnOf: "轮到 {0}", skip: "{0} 不在，跳过", pickPair: "选择和谁绑定",
     fxPair: "绑定：", fxWith: "和 {0}", fxWords: "禁词：", fxNo: "是不黑白", fxQ: "已读不回：", fxQme: "没人理你", fxQthem: "别回答", fxHands: "不许动手", fxHandsT: "直到下次轮到你", ended: "结束：{0}",
     kingAlso: "抽到 K 的人还会得到一张秘密牌，只有自己看得到。", giftTitle: "这张只给你", giftTap: "点一下，看你的秘密牌", giftThey: "{0} 还得到了一张秘密牌",

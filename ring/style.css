@@ -132,4 +132,4 @@ body:lang(zh){font-family:Assistant,"PingFang SC","Noto Sans SC","Noto Sans CJK 
 body.mine #mid #turn:lang(zh){font-size:clamp(30px,calc(var(--mw)*.18),96px);white-space:nowrap}
 nav:lang(zh){column-gap:11px}
 #join p:lang(zh){font-size:14px}
-:is(.face .pay,.face .name,#note b,dialog h2):lang(zh){word-break:keep-all;overflow-wrap:anywhere}
+:is(.face .pay,.face .name,#note b):lang(zh){word-break:keep-all;overflow-wrap:anywhere}

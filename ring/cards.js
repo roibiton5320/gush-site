@@ -37,6 +37,7 @@ const SECRET = {
   he: { r: "K", he: "מלך", name: "בדוק לא בא לי", text: "נפל עליך צ'ייסר, הצמדה או חוק? אומרים את המשפט ומעבירים למי שבא לך.", pay: "עובד פעם אחת, מתי שבא לך." },
   zh: { r: "K", he: "K", name: "我才不要", text: "要你喝 shot、和你绑定或给你定规矩？说出这句话，转给你想坑的人。", pay: "只能用一次，什么时候用你说了算。" },
 };
+for (const r of [...RULES_ZH, SECRET.zh]) r.pay = r.pay.replace(/[？，]/g, "$&\u200b"); // a Chinese line may break only after punctuation
 const SECRET_LOOK = ["#1436b8", "#fff"];
 
 // The pictures are Blender renders (gush/site/ring-art/cards.py). bg = the wall colour behind the object, ink = text colour on it.
