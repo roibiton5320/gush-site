@@ -53,7 +53,7 @@ nav button,#mid .quiet{min-height:44px;font-weight:700;text-decoration:underline
 #show small{font-size:16px;margin-top:-12px}
 .card{width:min(88vw,400px,calc((100dvh - 110px)*.68));aspect-ratio:.68;position:relative;transform-style:preserve-3d;container-type:inline-size}
 .card>*{position:absolute;inset:0;border-radius:20px;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-size:cover;background-position:center}
-.card>.bk{transform:rotateY(180deg);background-image:url(img/back-big.webp)}
+.card>.bk{opacity:0;transform:rotateY(180deg);background-image:url(img/back-big.webp)}
 .face{color:var(--fg);box-shadow:0 22px 44px #00000073;padding:0 7cqw 7cqw;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;overflow:hidden}
 .face::before{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,var(--bg) 28%)}
 .face>*{position:relative}
@@ -65,16 +65,17 @@ nav button,#mid .quiet{min-height:44px;font-weight:700;text-decoration:underline
 [data-r="9"] .pip{background:var(--ink);color:#fff}[data-r="9"] .pip .k{fill:#fff}[data-r="9"] .pip.red .r{fill:#ff4a55}
 .face .txt{font-size:max(16px,6cqw);line-height:1.22;font-weight:700;text-wrap:pretty}
 .face .pay{margin-top:4cqw;background:var(--yellow);color:var(--ink);font-size:max(16px,6.200cqw);line-height:1.15;font-weight:800;padding:1.800cqw 3.500cqw;transform:rotate(-1.500deg);text-wrap:balance}
-[data-r="7"] .pay,[data-r="5"] .pay,[data-r="Q"] .pay,[data-r="3"] .pay,[data-r="10"] .pay{background:var(--ink);color:#fff}
+[data-r="7"] .pay,[data-r="5"] .pay,[data-r="Q"] .pay,[data-r="3"] .pay,[data-r="10"] .pay,[data-r="K"] .pay{background:var(--ink);color:#fff}
 
-#join{position:fixed;inset:0;z-index:20;background:#008a96 url(img/J.webp) center 12%/max(100%,520px) auto no-repeat;display:grid;align-items:end;justify-items:center;overflow:auto;padding-top:34dvh}
+#join{position:fixed;inset:0;z-index:20;background:#008a96 url(img/J.webp) center 12%/max(100%,520px) auto no-repeat;display:grid;align-items:end;justify-items:center;overflow:auto;padding-top:22dvh}
 #join>div{width:min(100%,460px);background:#fff;color:var(--ink);border-radius:22px 22px 0 0;padding:24px 24px calc(20px + env(safe-area-inset-bottom));display:grid;gap:8px;color-scheme:light}
 #join h2{font-size:clamp(46px,14vw,64px);margin-bottom:8px}
 #join label{font-weight:800}#join label span{font-weight:500;color:#55555f}
 #join input:not([type=checkbox]){width:100%;height:52px;border-radius:12px;border:2px solid var(--ink);background:#fff;padding:0 14px;font-size:20px;font-weight:700;user-select:text;-webkit-user-select:text;caret-color:var(--red)}
 #join input:focus{outline:3px solid var(--red);outline-offset:-1px}
 #join input::placeholder{color:#666670;font-weight:500}
-#code{text-align:right}
+[dir=rtl] #code{text-align:right}
+#join b{font-weight:800}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--red)}
 #join .chk span{color:var(--ink);font-weight:600}
@@ -109,9 +110,9 @@ dialog h2{font-size:42px}
 #rules p{font-size:16px;line-height:1.3}
 #rules strong{font-weight:800}
 .quiet{min-height:44px;font-weight:700}
-#pace{display:flex;border-radius:12px;background:#e8e8ee;padding:3px}
-#pace button{flex:1;min-height:46px;border-radius:10px;font-weight:700;direction:ltr;color:#44444e}
-#pace [aria-checked=true]{background:var(--ink);color:#fff}
+.seg{display:flex;border-radius:12px;background:#e8e8ee;padding:3px}
+.seg button{flex:1;min-height:46px;border-radius:10px;font-weight:700;direction:ltr;color:#44444e}
+.seg [aria-checked=true]{background:var(--ink);color:#fff}
 #qr{width:min(100%,240px);justify-self:center}#qr svg{display:block;width:100%;height:auto}
 #pNames{display:flex;flex-wrap:wrap;gap:8px}
 #pNames button{background:var(--ink);color:#fff;border-radius:12px;min-height:54px;padding:0 18px;font:900 20px/1 var(--big);letter-spacing:-.02em}
@@ -122,3 +123,13 @@ dialog h2{font-size:42px}
 @media(max-height:700px) and (max-width:600px){#mid{gap:6px}#mid h1{display:none}#players{gap:0 10px;font-size:16px;line-height:1.25}}
 @media(max-height:560px){#mid{gap:5px}#mid h1,#count{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+/* Chinese: the phone's own Chinese font, no squeezed letters, taller lines */
+:root:lang(zh){--big:Rubik,"PingFang SC","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+body:lang(zh){font-family:Assistant,"PingFang SC","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+:is(h1,h2,#off,#wait b,#note b,#rules h3,#pNames button,.face .name):lang(zh){letter-spacing:0;line-height:1.12}
+.face :is(.txt,.pay):lang(zh){font-size:max(15px,5.600cqw);line-height:1.35}
+#mid #turn:lang(zh){font-size:clamp(32px,calc(var(--mw)*.17),76px)}
+body.mine #mid #turn:lang(zh){font-size:clamp(30px,calc(var(--mw)*.18),96px);white-space:nowrap}
+nav:lang(zh){column-gap:11px}
+#join p:lang(zh){font-size:14px}
+:is(.face .pay,.face .name,#note b,dialog h2):lang(zh){word-break:keep-all;overflow-wrap:anywhere}

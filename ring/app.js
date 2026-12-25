@@ -5,6 +5,24 @@ const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k)
 const uid = () => Math.random().toString(36).slice(2, 10);
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
 
+/* ---------- language: each phone its own ---------- */
+let lang = store("ringLang") || (/^zh/i.test(navigator.language || "") ? "zh" : "he"); if (!TEXT[lang]) lang = "he";
+const tr = (k, ...a) => TEXT[lang][k].replace(/\{(\d)\}/g, (_, i) => (lang === "zh" ? `\u2068${a[i]}\u2069` : a[i])); // the marks keep a Hebrew name in place inside a Chinese line
+const ruleOf = (i) => (lang === "zh" ? RULES_ZH : RULES)[i];
+const pic = (r) => r.pic || r.r;
+function setLang(l) {
+  lang = l; const d = document.documentElement; d.lang = l === "zh" ? "zh-Hans" : "he"; d.dir = l === "zh" ? "ltr" : "rtl"; document.title = tr("title");
+  document.querySelectorAll("[data-t]").forEach((e) => (e.textContent = tr(e.dataset.t)));
+  document.querySelectorAll("[data-l]").forEach((e) => e.setAttribute("aria-label", tr(e.dataset.l)));
+  document.querySelectorAll("input[data-p]").forEach((e) => (e.placeholder = tr(e.dataset.p)));
+  document.querySelectorAll("[data-lang]").forEach((e) => e.setAttribute("aria-checked", e.dataset.lang === l));
+  cardEls.forEach((e, i) => e.setAttribute("aria-label", tr("closedCard", i + 1)));
+  const row = (r, ink, sub = "") => `<li><i style="background-image:url(img/${pic(r)}.webp);color:${ink}">${r.r}</i><div><h3>${r.name}</h3><p>${sub}${r.text} <strong>${r.pay}</strong></p></div></li>`;
+  $("rules").innerHTML = RULES.map((r, i) => row(ruleOf(i), LOOK[r.r][1])).join("") + row(SECRET[l], SECRET_LOOK[1], tr("kingAlso") + " ");
+  goText(); handKey = "-"; draw();
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (b) { store("ringLang", b.dataset.lang); setLang(b.dataset.lang); } });
+
 /* ---------- seeded random: the same table code gives every phone the same deck and the same alarm times ---------- */
 function rng(str) {
   let h = 1779033703 ^ str.length;
@@ -25,6 +43,7 @@ const peers = new Map(); // id -> {name, screen, at}
 let offset = 0, ref = "", best = 1e9;
 const now = () => Date.now() + offset;
 const alarmOn = () => S.al.on && now() - S.al.t < 8 * 3600e3;
+const stopped = () => !!S.al.t && !S.al.on && !S.al.fresh && now() - S.al.t < 8 * 3600e3; // someone turned them off tonight
 
 function merge(x) {
   if (!x) return;
@@ -43,7 +62,7 @@ function merge(x) {
 }
 const pushState = () => net && net.send({ k: "state", s: S }, { keep: true });
 const beat = () => net && joined && net.send({ k: "hi", id: me, name, screen: isScreen, ref });
-const askSync = () => net && net.send({ k: "sync?", id: me, c: Date.now() });
+const askSync = () => net && net.send({ k: "sync?", id: me, c: Date.now(), st: ref ? S : null }); // carries my state too: a card drawn while the line was down reaches everyone when it returns
 
 function onMsg(m) {
   if (m.id === me && m.k !== "state") return;
@@ -56,13 +75,14 @@ function onMsg(m) {
     return draw();
   }
   if (m.k === "bye") { peers.delete(m.id); return draw(); }
+  if (m.k === "sync?" && ref) merge(m.st);
   if (m.k === "sync?" && ref) return net.send({ k: "sync", id: me, to: m.id, c: m.c, s: now(), ref, st: S });
   if (m.k === "sync" && m.to === me) {
     const rtt = Date.now() - m.c;
     if (!ref || m.ref < ref || (m.ref === ref && rtt < best)) { offset = Math.round(m.s + rtt / 2 - Date.now()); best = rtt; ref = m.ref; cursor = null; }
     merge(m.st); return sit();
   }
-  if (m.k === "note") return m.only && m.to !== name ? undefined : showNote(m.text, m.to);
+  if (m.k === "note") return m.only && m.to !== name ? undefined : showNote(TEXT.he[m.key] ? tr(m.key, ...(m.args || [])) : String(m.text || ""), m.to);
   if (m.k === "here") { round(m.key).here[m.id] = m.name; return drawRound(); }
   if (m.k === "press") { const r = round(m.key); r.here[m.id] = m.name; r.press[m.id] = m.ms; return drawRound(); }
 }
@@ -89,7 +109,7 @@ function deal() {
   for (let i = 51; i > 0; i--) { const j = (r() * (i + 1)) | 0; [order[i], order[j]] = [order[j], order[i]]; }
 }
 const ringEl = $("ring");
-ringEl.innerHTML = Array.from({ length: 52 }, (_, i) => `<button class="c" data-i="${i}" aria-label="קלף סגור ${i + 1}"></button>`).join("");
+ringEl.innerHTML = Array.from({ length: 52 }, (_, i) => `<button class="c" data-i="${i}"></button>`).join("");
 const cardEls = [...ringEl.children];
 function layout() {
   const W = ringEl.clientWidth, H = ringEl.clientHeight, small = Math.min(W, H);
@@ -126,20 +146,20 @@ ringEl.addEventListener("click", (e) => {
   if (r === "10") S.fx["nh:" + name] = { t, n: name };
   if (r === "2") { owe = r; S.fx.link = { t, end: 1 }; } // a new pair frees the old one right away
   S.turn = { t, n: nextName(name) };
-  if (!S.al.t || S.al.fresh) setAlarm(true); // the first card of the night starts the random alarms
+  if (!alarmOn() && !stopped()) setAlarm(true); // the first card of the night starts the alarm and the draw, also at a table left from another day
   pushState(); reveal(i); draw();
 });
 
-let shown = null, closer = 0, owe = "";
-function reveal(i) {
-  const c = order[i], rule = RULES[c % 13], s = (c / 13) | 0, by = S.deck.open[i].n, red = SUITS[s][0] === "r" ? " red" : "";
+let shown = null, closer = 0, owe = "", gift = null;
+function reveal(i, second) {
+  const c = order[i], rule = second ? SECRET[lang] : ruleOf(c % 13), s = (c / 13) | 0, by = S.deck.open[i].n, red = SUITS[s][0] === "r" ? " red" : "";
   const src = cardEls[i], from = src.getBoundingClientRect(), a = parseFloat(src.style.getPropertyValue("--a"));
-  shown = i;
-  const secret = by !== name && (rule.r === "J" || rule.r === "K");
-  if (secret) $("show").innerHTML = `<div class="card"><div class="bk" style="transform:none"></div></div><p>הקלף של ${esc(by)} סודי</p><small>נוגעים כדי לסגור</small>`;
-  else $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face" style="background-image:url(img/${rule.r}.webp)"><span class="pip${red}">${rule.r}${suitSvg(s)}</span><h2 class="name${(rule.name.length > 10 || rule.r === "5") ? " long" : ""}">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="bk"></div></div><p>${by === name ? "שלפת" : "הקלף של " + esc(by) + ":"} ${rule.he}</p><small>${by === name && (rule.r === "J" || rule.r === "K") ? "סודי. רק אצלך על המסך" : by === name && owe === rule.r ? "נוגעים כדי לבחור על מי" : "נוגעים כדי לסגור"}</small>`;
+  shown = i; gift = by === name && rule.r === "K" && !second ? i : null;
+  const secret = by !== name && rule.r === "J"; // the thumb is secret. A king is two cards: the game for everyone, then a secret one for whoever drew it
+  if (secret) $("show").innerHTML = `<div class="card"><div class="bk" style="transform:none;opacity:1"></div></div><p>${tr("secretCard", esc(by))}</p><small>${tr("tapClose")}</small>`;
+  else $("show").innerHTML = `<div class="card" role="dialog" aria-label="${rule.he}, ${rule.name}"><div class="face" style="background-image:url(img/${pic(rule)}.webp)"><span class="pip${red}">${rule.r}${suitSvg(s)}</span><h2 class="name${(lang === "he" && (rule.name.length > 10 || rule.r === "5")) ? " long" : ""}">${rule.name}</h2><p class="txt">${rule.text}</p><p class="pay">${rule.pay}</p></div><div class="bk"></div></div><p>${second ? tr("giftTitle") : by === name ? tr("youDrew", rule.he) : tr("theyDrew", esc(by), rule.he)}</p><small>${second || (by === name && rule.r === "J") ? tr("secretOnly") : gift !== null ? tr("giftTap") : rule.r === "K" ? tr("giftThey", esc(by)) : by === name && owe === rule.r ? tr("tapPick") : tr("tapClose")}</small>`;
   clearTimeout(closer); if (by !== name) closer = setTimeout(closeCard, secret ? 4500 : 20000);
-  const look = secret ? ["#8f0010", "#fff"] : LOOK[rule.r]; $("show").style.setProperty("--bg", look[0]); $("show").style.setProperty("--fg", look[1]); $("show").dataset.r = secret ? "" : rule.r;
+  const look = secret ? ["#8f0010", "#fff"] : second ? SECRET_LOOK : LOOK[rule.r]; $("show").style.setProperty("--bg", look[0]); $("show").style.setProperty("--fg", look[1]); $("show").dataset.r = secret ? "" : second ? "KK" : rule.r;
   $("show").hidden = false;
   const card = $("show").firstElementChild, to = card.getBoundingClientRect();
   if (calm) return;
@@ -148,29 +168,41 @@ function reveal(i) {
     { transform: `translate(${dx}px,${dy}px) rotate(${a}deg) scale(${k}) rotateY(${secret ? 0 : 180}deg)`, easing: "cubic-bezier(.3,0,.2,1)" },
     { transform: `translate(0,-10px) rotate(0deg) scale(.8) rotateY(${secret ? 0 : 180}deg)`, offset: 0.45, easing: "cubic-bezier(.16,1,.3,1)" },
     { transform: "translate(0,0) rotate(0deg) scale(1) rotateY(0deg)" }], { duration: 950 });
+  // the back goes away by itself half way through the turn: some Safari versions ignore backface-visibility here and would never show the rule
+  if (!secret) card.querySelector(".bk").animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.501 }, { opacity: 0 }], { duration: 950 });
 }
-function closeCard() { shown = null; $("show").hidden = true; }
-$("show").onclick = () => { closeCard(); if (owe) pickPair(); };
+function closeCard() { shown = null; gift = null; $("show").hidden = true; }
+$("show").onclick = () => { const g = gift; closeCard(); if (g !== null) return reveal(g, true); if (owe) pickPair(); };
 
 /* ---------- alarms ---------- */
 let cursor = null, live = null; const rounds = {};
 const round = (key) => rounds[key] || (rounds[key] = { here: {}, press: {} });
-// two separate random clocks in the same range of minutes: "a" the alarm, "p" picks a random person to drink
-function nextOf(kind) {
+// two separate random clocks in the same range of minutes: "a" the alarm, "p" picks a random person to drink.
+// The whole night is planned from the shared seed. A draw never lands on an alarm: from 12 s before to 25 s after one, it takes another random time from the range.
+function plan(A) {
+  const gap = (r) => (A.min + r() * (A.max - A.min)) * 60e3, end = A.start + 8 * 3600e3, list = [];
+  const ra = rng(A.seed + "a"), rp = rng(A.seed + "p"), al = [];
+  for (let t = A.start + gap(ra), n = 0; t < end; t += gap(ra), n++) { al.push(t); list.push({ kind: "a", at: t, key: "a" + A.seed + n }); }
+  for (let t = A.start, n = 0; t < end; n++) {
+    let x, k = 0; do x = t + gap(rp); while (++k < 60 && al.some((y) => x > y - 12e3 && x < y + 25e3));
+    list.push({ kind: "p", at: (t = x), key: "p" + A.seed + n });
+  }
+  return { seed: A.seed, list: list.sort((x, y) => x.at - y.at) };
+}
+const fired = new Set(); // a clock correction must not ring the same one twice
+function due() {
   if (!alarmOn()) return null;
-  const A = S.al, gap = (r) => (A.min + r() * (A.max - A.min)) * 60e3;
-  if (!cursor || cursor.seed !== A.seed) cursor = { seed: A.seed };
-  if (!cursor[kind]) { const r = rng(A.seed + kind); cursor[kind] = { r, n: 0, at: A.start + gap(r), next() { this.n++; this.at += gap(r); } }; }
-  const c = cursor[kind]; while (c.at < now() - 4000) c.next();
-  return c;
+  if (!cursor || cursor.seed !== S.al.seed) cursor = plan(S.al);
+  const L = cursor.list; while (L.length && (L[0].at < now() - 4000 || fired.has(L[0].key))) L.shift();
+  return L[0] && now() >= L[0].at ? L[0] : null;
 }
 function tick() {
   if (!joined || !ref) return;
-  if (live) return stepRound();
-  for (const kind of ["a", "p"]) {
-    const c = nextOf(kind);
-    if (c && now() >= c.at) { const key = kind + S.al.seed + c.n; c.next(); return fire(key, kind); }
-  }
+  if (live) stepRound();
+  if (live && !live.done) return;
+  const e = due(); if (!e) return;
+  if (live) closeRound(); // someone is still reading the last result: the next one takes over
+  fired.add(e.key); fire(e.key, e.kind);
 }
 setInterval(tick, 40);
 
@@ -196,7 +228,7 @@ function stepRound() {
 }
 // every phone picks from the same list with the same key, so they all land on the same name
 function spin() {
-  const r = live, box = $("wait"); box.innerHTML = "<span>מישהו פה שותה</span><b></b>"; const b = box.querySelector("b");
+  const r = live, box = $("wait"); box.innerHTML = `<span>${tr("someone")}</span><b></b>`; const b = box.querySelector("b");
   let k = 0, wait = 55;
   const step = () => {
     if (live !== r) return;
@@ -204,7 +236,7 @@ function spin() {
     if (wait < 420) { b.textContent = list[k++ % list.length]; click(k); wait *= 1.13; return setTimeout(step, wait); }
     const h = (n) => rng(r.key + n)(), who = [...new Set(list)].sort((x, y) => h(x) - h(y))[0], mate = pairOf(who) ? mateOf(who) : "";
     r.done = true; r.end = performance.now() - r.t0; b.textContent = who; play("fart");
-    box.innerHTML = `<b>${esc(who)}</b><span>${who === name && !isScreen ? "יצאת בהגרלה. צ'ייסר!" : "יצא בהגרלה. צ'ייסר!"}</span>` + (mate ? `<span>${mate === name ? "גם אצלך: צמודים" : `וגם ${esc(mate)}: צמודים`}</span>` : "") + (who === name && !isScreen && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<button class="big" id="cont">להמשיך</button>`;
+    box.innerHTML = `<b>${esc(who)}</b><span>${who === name && !isScreen ? tr("drawnYou") : tr("drawn")}</span>` + (mate ? `<span>${mate === name ? tr("alsoYou") : tr("alsoMate", esc(mate))}</span>` : "") + (who === name && !isScreen && kingOf(name) ? `<button class="big" id="kingNow">${tr("king")}</button>` : "") + `<button class="big" id="cont">${tr("go")}</button>`;
     $("cont").onclick = closeRound; if ($("kingNow")) $("kingNow").onclick = () => { closeRound(); useKing("drink"); };
   };
   step();
@@ -222,17 +254,17 @@ function drawRound() {
   const box = $("wait"), rows = Object.entries(live.here).map(([id, n]) => ({ id, n, ms: live.press[id] })).sort((a, b) => (a.ms ?? 1e9) - (b.ms ?? 1e9));
   if (!live.done) {
     const left = rows.filter((r) => r.ms === undefined).map((r) => esc(r.n));
-    box.innerHTML = `${isScreen ? "<b>לכבות!</b>" : `<b>${sec(live.press[me])}</b><span>שניות. אפשר לנשום.</span>`}<span>${left.length ? "עוד לא כיבו: " + left.join(", ") : "מחכים לכולם"}</span>`;
+    box.innerHTML = `${isScreen ? `<b>${tr("off")}</b>` : `<b>${sec(live.press[me])}</b><span>${tr("breathe")}</span>`}<span>${left.length ? tr("notYet", left.join(tr("comma"))) : tr("waitAll")}</span>`;
     return;
   }
   $("ringing").className = "end";
   const slow = rows.filter((r) => r.ms === undefined), lose = slow.length ? slow : rows.length > 1 ? rows.slice(-1) : [];
   const mine = lose.some((r) => r.id === me), zz = [...peers].filter(([id, p]) => !p.screen && !live.here[id]).map(([, p]) => esc(p.name));
-  const head = !lose.length ? "<b>לבד?</b><span>צריך לפחות שניים בשביל שמישהו ישתה.</span>"
-    : mine && lose.length === 1 ? "<b>לשתות!</b><span>הכי לאט מכולם.</span>"
-    : `<b>${lose.map((r) => esc(r.n)).join(", ")}</b><span>${lose.length > 1 ? "שותים" : "לשתות!"}</span>`;
+  const head = !lose.length ? `<b>${tr("alone")}</b><span>${tr("aloneText")}</span>`
+    : mine && lose.length === 1 ? `<b>${tr("drink")}</b><span>${tr("slowest")}</span>`
+    : `<b>${lose.map((r) => esc(r.n)).join(tr("comma"))}</b><span>${lose.length > 1 ? tr("drinkMany") : tr("drink")}</span>`;
   const mates = lose.filter((r) => pairOf(r.n)).map((r) => mateOf(r.n)).filter((n) => !lose.some((r) => r.n === n)); // only the pair itself sees this
-  box.innerHTML = head + (mates.length ? `<span>${mates[0] === name ? "גם אצלך: צמודים" : `וגם ${esc(mates[0])}: צמודים`}</span>` : "") + (mine && kingOf(name) ? `<button class="big" id="kingNow">בדוק לא בא לי</button>` : "") + `<ol>${rows.map((r) => `<li><span>${esc(r.n)}</span><span>${r.ms === undefined ? "לא כיבה" : sec(r.ms)}</span></li>`).join("")}</ol>${zz.length ? `<small>לא היו על המסך: ${zz.join(", ")}</small>` : ""}<button class="big" id="cont">להמשיך</button>`;
+  box.innerHTML = head + (mates.length ? `<span>${mates[0] === name ? tr("alsoYou") : tr("alsoMate", esc(mates[0]))}</span>` : "") + (mine && kingOf(name) ? `<button class="big" id="kingNow">${tr("king")}</button>` : "") + `<ol>${rows.map((r) => `<li><span>${esc(r.n)}</span><span>${r.ms === undefined ? tr("never") : sec(r.ms)}</span></li>`).join("")}</ol>${zz.length ? `<small>${tr("away", zz.join(tr("comma")))}</small>` : ""}<button class="big" id="cont">${tr("go")}</button>`;
   $("cont").onclick = closeRound; if ($("kingNow")) $("kingNow").onclick = () => { closeRound(); useKing("drink"); };
 }
 function closeRound() { live = null; $("ringing").hidden = true; draw(); }
@@ -249,12 +281,12 @@ function tone(type, f, t, d, v = 0.5, f2) {
   o.connect(g); g.connect(bus); o.start(t); o.stop(t + d + 0.02);
 }
 const FILES = ["fart", "chicken", "goat", "kazoo", "boing", "carmit"], clips = {};
-function loadClips() { for (const f of FILES) if (!clips[f]) fetch(`snd/${f}.mp3?v=2`).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((b) => { clips[f] = b; }).catch(() => {}); }
+function loadClips() { for (const f of [...FILES, "tingting"]) if (!clips[f]) fetch(`snd/${f}.mp3?v=2`).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((b) => { clips[f] = b; }).catch(() => {}); }
 const SOUNDS = [ // only a fallback if a clip did not load
   [0.8, (t) => { for (let i = 0; i < 2; i++) { tone("sawtooth", 620, t + i * 0.26, 0.17, 0.6, 330); tone("square", 1240, t + i * 0.26, 0.17, 0.2, 660); } }],
 ];
 function startSound(key) {
-  const x = rng(key)(), f = FILES[(x * FILES.length) | 0], n = 0;
+  const x = rng(key)(), n = 0; let f = FILES[(x * FILES.length) | 0]; if (f === "carmit" && lang === "zh" && clips.tingting) f = "tingting";
   stopSound(); if (!AC) return; AC.resume();
   const cmp = AC.createDynamicsCompressor(); bus = AC.createGain(); bus.gain.value = 0.9; bus.connect(cmp); cmp.connect(AC.destination);
   if (clips[f]) { const s = AC.createBufferSource(); s.buffer = clips[f]; s.loop = true; s.connect(bus); s.start(); bus.gain.value = 1.6; return; }
@@ -274,23 +306,23 @@ document.addEventListener("visibilitychange", () => { if (document.hidden || !jo
 addEventListener("pagehide", () => net && joined && net.send({ k: "bye", id: me }));
 
 /* ---------- the middle of the table ---------- */
-let pace = "2-5";
+const pace = () => S.al.min + "-" + S.al.max; // shared by the whole table
 function draw() {
   cardEls.forEach((el, i) => { const g = !!S.deck.open[i]; el.classList.toggle("gone", g); el.disabled = g; });
   const left = 52 - Object.keys(S.deck.open).length, on = alarmOn();
-  $("count").textContent = left ? (left === 1 ? "נשאר קלף אחד" : `נשארו ${left} קלפים`) : "החבילה נגמרה";
+  $("count").textContent = left ? (left === 1 ? tr("left1") : tr("left", left)) : tr("empty");
   for (const [id, p] of peers) if (Date.now() - p.at > 15 * 60e3) peers.delete(id);
   const list = [...peers.values()].filter((p) => !p.screen); if (joined && !isScreen) list.unshift({ name, at: Date.now() });
   $("players").innerHTML = list.map((p) => `<li class="${awake(p) ? "" : "zz"}">${esc(p.name)}</li>`).join("");
   $("table").classList.toggle("on", on);
   const off = joined && !(document.body.dataset.link > 0);
-  $("alarmText").textContent = on ? "הצפצוף פעיל. כל כמה דקות?" : S.al.t && !S.al.fresh ? "הצפצוף כבוי." : "הצפצוף מתחיל לבד עם הקלף הראשון. כל כמה דקות?";
-  $("toggle").textContent = on ? "לעצור את הצפצוף" : "להפעיל את הצפצוף"; $("toggle").disabled = !ref;
+  $("alarmText").textContent = tr(on ? "alOn" : stopped() ? "alOff" : "alWait");
+  $("toggle").textContent = tr(on ? "alStop" : "alStart"); $("toggle").disabled = !ref;
   drawGame(off, left);
-  document.querySelectorAll("#pace button").forEach((b) => b.setAttribute("aria-checked", b.dataset.p === pace));
+  document.querySelectorAll("#pace button").forEach((b) => b.setAttribute("aria-checked", b.dataset.p === pace()));
 }
-function setAlarm(on) { const [min, max] = pace.split("-").map(Number); S.al = { t: now(), on, seed: uid(), start: now(), min, max }; cursor = null; }
-$("pace").onclick = (e) => { const p = e.target.dataset.p; if (p) { pace = p; if (alarmOn()) { setAlarm(true); pushState(); } draw(); } };
+function setAlarm(on, min = S.al.min, max = S.al.max) { S.al = { t: now(), on, seed: uid(), start: now(), min, max }; cursor = null; }
+$("pace").onclick = (e) => { const p = e.target.dataset.p; if (!p || !ref || p === pace()) return; const [min, max] = p.split("-").map(Number); if (alarmOn()) setAlarm(true, min, max); else S.al = { ...S.al, t: now(), on: false, fresh: !stopped(), min, max }; pushState(); draw(); };
 $("toggle").onclick = () => { setAlarm(!alarmOn()); pushState(); draw(); };
 $("bSet").onclick = () => $("dSet").showModal();
 
@@ -310,29 +342,29 @@ function showNote(text, to) {
   clearTimeout(noteT); noteT = setTimeout(() => ($("note").hidden = true), mine ? 12000 : 5000);
 }
 $("note").onclick = () => ($("note").hidden = true);
-const tell = (text, to) => { showNote(text, to); net.send({ k: "note", id: me, text, to }); };
+const tell = (to, key, ...args) => { showNote(tr(key, ...args), to); net.send({ k: "note", id: me, key, args, to }); }; // each phone writes it in its own language
 function gotFx(k, v) { // someone put something on me and I hold a king: offer it, nobody has to remember
   if (!joined || now() - v.t > 8000 || v.end || v.by === name || !kingOf(name)) return;
-  if (k === "link" && v.b === name) setTimeout(() => useKing("link"), 1500);
+  if (k === "link" && v.b === name) setTimeout(function ask() { live ? setTimeout(ask, 1000) : useKing("link"); }, 1500);
 }
 let onPick = null;
 function openPick(title, text, cb) {
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   $("pTitle").textContent = title; $("pText").textContent = text;
-  $("pNames").innerHTML = seats().filter((n) => n !== name).map((n) => `<button data-n="${esc(n)}">${esc(n)}</button>`).join("") || "<p>עוד אין פה אף אחד.</p>";
+  $("pNames").innerHTML = seats().filter((n) => n !== name).map((n) => `<button data-n="${esc(n)}">${esc(n)}</button>`).join("") || `<p>${tr("nobody")}</p>`;
   onPick = (n) => { $("dPick").close(); cb(n); };
   $("dPick").showModal();
 }
 $("pNames").onclick = (e) => { const b = e.target.closest("button"); if (b) onPick(b.dataset.n); };
 function pickPair() {
-  openPick("למי נצמדים?", "כשאחד שותה, גם השני שותה.", (n) => { owe = ""; setFx("link", { a: name, b: n, by: name }); pushState(); draw(); net.send({ k: "note", id: me, text: `נצמדת אל ${name}`, to: n, only: 1 }); });
+  openPick(tr("pairQ"), tr("pairText"), (n) => { owe = ""; setFx("link", { a: name, b: n, by: name }); pushState(); draw(); net.send({ k: "note", id: me, key: "pairNote", args: [name], to: n, only: 1 }); });
 }
 function useKing(why) {
   const k = kingOf(name); if (!k) return;
-  openPick("בדוק לא בא לי", why === "link" ? "רוצים להצמיד אותך. למי מעבירים?" : "למי מעבירים?", (n) => {
+  openPick(tr("king"), tr(why === "link" ? "kingLink" : "kingDrink"), (n) => {
     setFx(k, { ...S.fx[k], t: now(), used: 1 });
     if (why === "link") setFx("link", { ...S.fx.link, t: now(), b: n, by: name });
-    pushState(); draw(); tell(`${name}: בדוק לא בא לי. עובר אל ${n}`, n); // everyone sees a king being used
+    pushState(); draw(); tell(n, "kingNote", name, n); // everyone sees a king being used
   });
 }
 $("pending").onclick = () => owe && pickPair();
@@ -341,25 +373,25 @@ $("fx").onclick = (e) => { const b = e.target.closest("button"); if (b) { setFx(
 $("hand").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return; const k = b.dataset.k;
   if (S.fx[k].r === "K") return useKing("drink");
-  if (b.dataset.sure) { setFx(k, { ...S.fx[k], t: now(), used: 1 }); pushState(); draw(); showNote("עכשיו. אגודל על הראש, בשקט.", name); }
-  else { b.dataset.sure = 1; b.lastElementChild.textContent = "ללחוץ שוב כדי להשתמש"; setTimeout(draw, 4000, true); }
+  if (b.dataset.sure) { setFx(k, { ...S.fx[k], t: now(), used: 1 }); pushState(); draw(); showNote(tr("thumbNow"), name); }
+  else { b.dataset.sure = 1; b.lastElementChild.textContent = tr("sure"); setTimeout(draw, 4000, true); }
 };
 let handKey = "";
 function drawGame(off, left) {
   const t = turnName(), mine = t === name && !isScreen && joined;
-  $("turn").textContent = !joined ? "" : off || !ref ? "מתחבר..." : !left ? "נגמר!" : mine ? "תורך!" : t ? `התור של ${t}` : "";
+  $("turn").textContent = !joined ? "" : off || !ref ? tr("connecting") : !left ? tr("over") : mine ? tr("yourTurn") : t ? tr("turnOf", t) : "";
   document.body.classList.toggle("mine", mine && !!ref);
-  const gone = joined && ref && t && !here(t); $("skip").hidden = !gone; $("skip").textContent = `${t} לא על המסך. לדלג`;
+  const gone = joined && ref && t && !here(t); $("skip").hidden = !gone; $("skip").textContent = tr("skip", t);
   $("again").hidden = !joined || !!left; $("bShuffle").hidden = !left;
-  $("pending").hidden = !owe; $("pending").textContent = "לבחור למי נצמדים";
+  $("pending").hidden = !owe; $("pending").textContent = tr("pickPair");
   const F = S.fx, on = (k) => F[k] && !F[k].end, li = [];
-  if (on("link") && mateOf(name)) li.push(["", "צמודים:", `עם ${mateOf(name)}`]);
-  if (on("yn")) li.push(["yn", "כן לא שחור לבן", "אסור"]);
-  if (on("q")) li.push(F.q.n === name ? ["q", "שני וי כחולים:", "לא עונים לך"] : ["q", F.q.n + ":", "לא עונים לשאלות"]);
-  if (on("nh:" + name) && !mine) li.push(["", "בלי ידיים", "עד התור הבא שלך"]);
-  $("fx").innerHTML = li.map(([k, a, b]) => `<li><span><b>${esc(a)}</b> ${esc(b)}</span>${k ? `<button data-k="${k}" aria-label="נגמר: ${esc(a)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>` : ""}</li>`).join("");
+  if (on("link") && mateOf(name)) li.push(["", tr("fxPair"), tr("fxWith", mateOf(name))]);
+  if (on("yn")) li.push(["yn", tr("fxWords"), tr("fxNo")]);
+  if (on("q")) li.push(F.q.n === name ? ["q", tr("fxQ"), tr("fxQme")] : ["q", F.q.n + ":", tr("fxQthem")]);
+  if (on("nh:" + name) && !mine) li.push(["", tr("fxHands"), tr("fxHandsT")]);
+  $("fx").innerHTML = li.map(([k, a, b]) => `<li><span><b>${esc(a)}</b> ${esc(b)}</span>${k ? `<button data-k="${k}" aria-label="${tr("ended", esc(a))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>` : ""}</li>`).join("");
   const mineK = Object.keys(F).filter((k) => k.startsWith("h:") && F[k].n === name && !F[k].used), key = mineK.join();
-  if (key !== handKey || !$("hand").querySelector("[data-sure]") || arguments[2]) $("hand").innerHTML = mineK.map((k) => `<button data-k="${k}"><i>${F[k].r}</i><span>${F[k].r === "K" ? "יש לך מלך" : "יש לך נסיך"}</span></button>`).join("");
+  if (key !== handKey || !$("hand").querySelector("[data-sure]") || arguments[2]) $("hand").innerHTML = mineK.map((k) => `<button data-k="${k}"><i>${F[k].r}</i><span>${F[k].r === "K" ? tr("haveK") : tr("haveJ")}</span></button>`).join("");
   handKey = key;
 }
 $("bRules").onclick = () => $("dRules").showModal();
@@ -369,37 +401,36 @@ $("doShuffle").onclick = () => {
   S.deck = { id: uid(), t, open: {} }; S.fx = {}; owe = ""; closeCard();
   for (const n in S.seats) if (!here(n)) delete S.seats[n]; // whoever left does not get a turn; coming back sits them down again
   S.turn = { t, n: S.seats[first] ? first : "" };
-  S.al = { t, on: false, fresh: true, seed: "", start: 0, min: 2, max: 5 }; cursor = null; // alarms start again with the first card
-  deal(); pushState(); draw(); $("dShuffle").close(); tell("משחק חדש!", ""); };
+  S.al = { t, on: false, fresh: true, seed: "", start: 0, min: S.al.min, max: S.al.max }; cursor = null; // alarms start again with the first card
+  deal(); pushState(); draw(); $("dShuffle").close(); tell("", "newNote"); };
 document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d || e.target.closest(".x")) d.close(); }));
-$("rules").innerHTML = RULES.map((r) => `<li><i style="background-image:url(img/${r.r}.webp);color:${LOOK[r.r][1]}">${r.r}</i><div><h3>${r.name}</h3><p>${r.text} <strong>${r.pay}</strong></p></div></li>`).join("");
 
 const base = location.origin + location.pathname.replace(/index\.html$/, "");
 $("bInvite").onclick = () => {
   const url = base + "#" + code, q = qrcode(0, "M"); q.addData(url); q.make();
   $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }).replace(/fill="white"/g, 'fill="#fff"').replace(/fill="black"/g, 'fill="#0b0b0f"');
-  $("dCode").textContent = code; $("dUrl").textContent = base.replace(/^https?:\/\//, "").replace(/\/$/, ""); $("share").textContent = "לשלוח קישור"; $("dInvite").showModal();
+  $("dCode").textContent = code; $("dScan").innerHTML = tr("scan", `<bdi dir="ltr">${esc(base.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</bdi>`); $("share").textContent = tr("share"); $("dInvite").showModal();
 };
 $("share").onclick = async () => {
   const url = base + "#" + code;
-  try { if (navigator.share && matchMedia("(pointer:coarse)").matches) return await navigator.share({ title: "טבעת האש", url }); await navigator.clipboard.writeText(url); $("share").textContent = "הקישור הועתק"; } catch (e) {}
+  try { if (navigator.share && matchMedia("(pointer:coarse)").matches) return await navigator.share({ title: tr("title"), url }); await navigator.clipboard.writeText(url); $("share").textContent = tr("copied"); } catch (e) {}
 };
 
 /* ---------- joining ---------- */
 const hashCode = () => (/^#(\d{4})$/.exec(location.hash) || [])[1] || "";
 $("name").value = store("ringName") || ""; $("code").value = hashCode();
-const goText = () => { $("go").textContent = $("code").value ? "להיכנס לשולחן" : "לפתוח שולחן חדש"; $("name").required = !$("screen").checked; }; goText();
+const goText = () => { $("go").textContent = $("code").value ? tr("enterTable") : tr("openTable"); $("name").required = !$("screen").checked; }; goText();
 $("code").oninput = $("screen").onchange = goText;
 addEventListener("hashchange", () => { if (joined && hashCode() !== code) location.reload(); else if (!joined) { $("code").value = hashCode(); goText(); } });
 $("join").onsubmit = (e) => {
   e.preventDefault(); if (joined) return;
-  isScreen = $("screen").checked; name = $("name").value.trim() || (isScreen ? "המסך" : ""); if (!name) return $("name").focus();
+  isScreen = $("screen").checked; name = $("name").value.trim() || (isScreen ? tr("screenName") : ""); if (!name) return $("name").focus();
   if (!isScreen) store("ringName", name); else me += "s";
   code = $("code").value || String((Math.random() * 9000 + 1000) | 0);
   joined = true; history.replaceState(null, "", "#" + code);
-  unlock(); loadClips(); keepAwake(); for (const k of [...Object.keys(LOOK), "back-big", "button", "drink"]) new Image().src = `img/${k}.webp`; deal(); $("join").hidden = true;
+  unlock(); loadClips(); keepAwake(); for (const k of [...Object.keys(LOOK), "KS", "back-big", "button", "drink"]) new Image().src = `img/${k}.webp`; deal(); $("join").hidden = true;
   draw(); connect();
 };
-layout(); deal(); draw();
+layout(); deal(); setLang(lang);
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("pre")));
 }
